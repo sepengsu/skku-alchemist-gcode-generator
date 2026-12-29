@@ -1,0 +1,27 @@
+[project]
+name = "skku-alchemist-gcode-generator"
+version = "0.1.0"
+description = "SKKU A2A slot milling and surface path worker over Kafka"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "a2a-sdk[http-server]==1.1.2",
+    "aiokafka==0.14.0",
+    "fastmcp>=4.0.3,<5",
+    "pydantic>=2.12,<3",
+    "python-dotenv>=1.2,<2",
+    "uvicorn>=0.30,<1",
+]
+
+[project.scripts]
+skku-worker = "skku.worker:main"
+
+[build-system]
+requires = ["uv_build>=0.9.26,<0.10.0"]
+build-backend = "uv_build"
+
+[tool.uv]
+package = true
+
+[tool.uv.build-backend]
+module-name = "skku"
