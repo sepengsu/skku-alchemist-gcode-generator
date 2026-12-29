@@ -60,6 +60,11 @@ class DesignerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((plan.input.depth_mm, plan.input.slot_count, plan.input.pitch_mm), (1, 2, 20))
         self.assertNotIn("pitch_mm", model.asked[0][1][0]["function"]["parameters"]["properties"])
 
+    async def test_decides_the_passes_only_when_nobody_did(self):
+        for fixed, expected in ((None, 1), (0.2, 0.2)):
+            plan = await designer.answer(Model(place(step_down_mm=1), {"content": "깎습니다."}), ask(step_down_mm=fixed))
+            self.assertEqual((plan.input.step_down_mm, "step_down_mm" in plan.decided), (expected, fixed is None))
+
     async def test_fixes_its_own_choice_when_it_does_not_fit(self):
         model = Model(place(center_x_mm=75), place(center_x_mm=40), {"content": "40 mm에 놓았습니다."})
         plan = await designer.answer(model, ask(slot_count=1))

@@ -128,7 +128,8 @@ class SlotTests(unittest.TestCase):
     def test_says_what_a_person_must_check(self) -> None:
         self.assertIn("2 mm", plan(tool_diameter_mm=2).notes[0])
         self.assertIn("바이스", plan().notes[1])
-        self.assertEqual(len(plan(length_mm=60).notes), 1)  # 판 밖으로 나가지 않으면 바이스를 볼 필요가 없습니다.
+        self.assertEqual(len(plan(length_mm=60, step_down_mm=0.1).notes), 1)  # 판 밖으로 나가지 않으면 바이스를 볼 필요가 없습니다.
+        self.assertIn("한 번에 0.1 mm까지이고 이번에는 0.5 mm씩", plan(step_down_mm=0.5).notes[-1])  # 실제로 깎아 본 것보다 깊으면 알립니다.
 
     def test_a_file_alone_tells_what_it_is(self) -> None:
         # UNIST Agent는 올라온 파일만 봅니다. 시험용과 가공용을 헷갈리지 않고, 사람이 확인할 것도 파일에 있어야 합니다.

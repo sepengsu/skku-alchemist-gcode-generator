@@ -21,7 +21,8 @@ from skku.reach import Area, axis_area, side_margin
 WALL = 3.0           # 슬롯 사이, 시편 가장자리, 구멍 둘레에 남기는 최소 두께(mm)
 FLOOR = 1.0          # 슬롯 바닥에 남기는 최소 두께(mm)
 LIFT = 10.0          # 시험용 G-code를 위로 올리는 높이(mm)
-STEP_DOWN = 0.2      # 한 번에 깎는 깊이를 아무도 정하지 않았을 때(mm)
+STEP_DOWN = 0.2      # 한 번에 깎는 깊이를 아무도 정하지 않았을 때(mm). LLM이 있으면 designer.py가 정합니다.
+PROVEN_STEP = 0.1    # UNIST에서 실제로 깎아 본 한 번의 깊이(mm)
 USUAL_PITCH = 12.0   # 간격을 아무도 정하지 않았을 때(mm)
 USUAL_LENGTH = 60.0  # 앞뒤로 파는 홈의 길이를 아무도 정하지 않았을 때(mm)
 # O4001의 값입니다. 가로지를 때 판 밖으로 나가는 거리, 시작하고 끝낼 때의 높이, 옮겨 갈 때와 높이를 바꿀 때의 속도(mm/min)
@@ -65,6 +66,8 @@ def plan_slots(request: SlotRequest) -> SlotPlan:
     notes = [f"UNIST에 꽂힌 공구가 {tool:g} mm인지 확인해 주세요"]
     if through:
         notes.append(f"공구가 판 좌우 {OUT:g} mm 밖까지 깊이 {layout.depth_mm:g} mm로 지나가니, 바이스 턱이 그보다 낮은지 확인해 주세요")
+    if layout.step_down_mm > PROVEN_STEP:
+        notes.append(f"UNIST에서 깎아 본 것은 한 번에 {PROVEN_STEP:g} mm까지이고 이번에는 {layout.step_down_mm:g} mm씩 깎으니, 처음에는 지켜봐 주세요")
     # UNIST Agent는 파일만 받으므로 확인할 것도 파일에 적습니다. 내용이 똑같으면 새 파일로 치지 않아 만든 시각을 함께 적습니다.
     now = datetime.now()
     about, name = [f"{title}, {now:%Y-%m-%d %H:%M:%S}", *notes], f"slot{layout.slot_count}_depth{layout.depth_mm:g}mm_tool{tool:g}mm_{now:%m%d-%H%M%S}"
