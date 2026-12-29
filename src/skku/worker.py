@@ -10,8 +10,9 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 from skku.app import build_handler
-from skku.runtime.config import AgentConfig, KafkaTransportConfig
+from skku.runtime.config import AgentConfig, KafkaTransportConfig, LlmConfig
 from skku.runtime.kafka_worker import KafkaAgentWorker
+from skku.runtime.llm import Llm
 
 
 AGENT = "skku_robot"
@@ -34,8 +35,15 @@ def settings(env_file: Path) -> tuple[AgentConfig, KafkaTransportConfig]:
     return agent, kafka
 
 
-async def serve(agent: AgentConfig, kafka: KafkaTransportConfig) -> None:
-    handler, card, health = build_handler(agent)
+def llm_settings(env_file: Path) -> LlmConfig:
+    """모델 이름의 제공자(openrouter 등)에 맞는 키를 읽습니다. 키가 없으면 LLM 없이 계산만 합니다."""
+    env = {**dotenv_values(env_file), **os.environ}
+    model = (env.get("SKKU_LLM_MODEL") or "").strip() or LlmConfig().model
+    return LlmConfig(model=model, key=(env.get(model.partition(":")[0].upper() + "_API_KEY") or "").strip())
+
+
+async def serve(agent: AgentConfig, kafka: KafkaTransportConfig, llm: Llm | None = None) -> None:
+    handler, card, health = build_handler(agent, llm=llm)
     worker = KafkaAgentWorker(AGENT, agent.request_topic(AGENT), kafka, handler, card, health)
     try:
         await worker.link.start()
@@ -44,6 +52,8 @@ async def serve(agent: AgentConfig, kafka: KafkaTransportConfig) -> None:
     finally:
         await worker.close()
         await handler.aclose()
+        if llm:
+            await llm.close()
 
 
 def main() -> None:
@@ -54,10 +64,13 @@ def main() -> None:
     logging.basicConfig(level=logging.WARNING)
     try:
         agent, kafka = settings(args.env_file)
+        llm = Llm(llm_settings(args.env_file))
+        thinking = f"LLM {llm.model}" if llm.ready else "LLM 없음(계산만)"
         if args.check:
-            print(f"SKKU configuration OK | {REQUEST} -> {kafka.reply_topic} | {', '.join(CAPABILITIES)}")
+            print(f"SKKU configuration OK | {REQUEST} -> {kafka.reply_topic} | {', '.join(CAPABILITIES)} | {thinking}")
             return
-        asyncio.run(serve(agent, kafka))
+        print(thinking, flush=True)
+        asyncio.run(serve(agent, kafka, llm))
     except KeyboardInterrupt:
         pass
     except ValueError as exc:

@@ -19,6 +19,7 @@ from a2a.utils.constants import PROTOCOL_VERSION_CURRENT, TransportProtocol
 
 from skku.runtime.config import AgentConfig, KafkaTransportConfig
 from skku.runtime.kafka_worker import start_worker
+from skku.runtime.llm import Llm
 from skku.backend import RobotBackend
 from skku.executor import SkkuA2AExecutor
 from skku.surface_path import SurfacePathPlanner
@@ -98,7 +99,7 @@ def build_agent_card(agent: AgentConfig) -> AgentCard:
     return card
 
 
-def build_handler(agent: AgentConfig, backend: RobotBackend | None = None) -> tuple[
+def build_handler(agent: AgentConfig, backend: RobotBackend | None = None, llm: Llm | None = None) -> tuple[
     DefaultRequestHandlerV2, AgentCard, Callable[[], dict[str, Any]]
 ]:
     """HTTP와 Kafka가 같은 A2A 처리기를 사용합니다."""
@@ -110,7 +111,7 @@ def build_handler(agent: AgentConfig, backend: RobotBackend | None = None) -> tu
         elif not agent.capabilities or MCP_CAPABILITIES & set(agent.capabilities):
             raise ValueError("SKKU robot agent requires an MCP endpoint.")
 
-    executor = SkkuA2AExecutor(backend, SurfacePathPlanner(agent.path_file))
+    executor = SkkuA2AExecutor(backend, SurfacePathPlanner(agent.path_file), llm)
     agent_card = build_agent_card(agent)
     handler = DefaultRequestHandlerV2(
         agent_executor=executor,
@@ -125,6 +126,7 @@ def build_handler(agent: AgentConfig, backend: RobotBackend | None = None) -> tu
             "capabilities": agent.capabilities,
             "mcp": str(agent.mcp.url) if agent.mcp and agent.mcp.url else None,
             "execution_mode": "plan_only",
+            "llm": llm.model if llm and llm.ready else None,
         }
 
     if agent.transport == "kafka":
@@ -135,10 +137,10 @@ def build_handler(agent: AgentConfig, backend: RobotBackend | None = None) -> tu
 
 
 def create_skku_app(
-    agent: AgentConfig, backend: RobotBackend | None = None, kafka: KafkaTransportConfig | None = None,
+    agent: AgentConfig, backend: RobotBackend | None = None, kafka: KafkaTransportConfig | None = None, llm: Llm | None = None,
 ) -> Starlette:
     """로컬 개발과 HTTP 통합 시험을 위한 앱입니다."""
-    handler, agent_card, health_data = build_handler(agent, backend)
+    handler, agent_card, health_data = build_handler(agent, backend, llm)
 
     async def health(_: Request) -> JSONResponse:
         return JSONResponse(health_data())
@@ -152,6 +154,8 @@ def create_skku_app(
             if app.state.kafka_worker is not None:
                 await app.state.kafka_worker.close()
             await handler.aclose()
+            if llm:
+                await llm.close()
 
     routes = [
         Route("/health", health, methods=["GET"]),

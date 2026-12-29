@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, PositiveFloat, model_validator
+from pydantic import AnyHttpUrl, BaseModel, ConfigDict, Field, PositiveFloat, SecretStr, model_validator
 
 
 class A2AEndpointConfig(BaseModel):
@@ -82,6 +82,17 @@ class AgentConfig(BaseModel):
 
     def request_topic(self, agent_id: str) -> str:
         return self.kafka_request_topic or f"a2a.{agent_id}.request"
+
+
+class LlmConfig(BaseModel):
+    """부탁을 읽고 배치를 정하는 모델. 키가 없으면 LLM 없이 계산만 합니다."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: str = "openrouter:anthropic/claude-sonnet-5.6"  # 제공자:모델명
+    key: SecretStr = SecretStr("")
+    url: str = ""
+    options: dict[str, Any] = Field(default_factory=lambda: {"reasoning_effort": "low"})
 
 
 class KafkaTransportConfig(BaseModel):

@@ -1,6 +1,6 @@
 # SKKU Alchemist G-code Generator
 
-성균관대 PC에서 실행하는 독립 A2A 워커입니다. [Twinverse Supervisor](https://github.com/sepengsu/twinverse-integration-demo/tree/jaewon-integration)가 AWS Kafka로 보낸 요청을 받아 슬롯 G-code 또는 표면 경로를 계산합니다. 실행 모드는 `plan_only`이며 워커가 장비를 구동하지 않습니다.
+성균관대 PC에서 실행하는 독립 A2A 워커입니다. [Twinverse Supervisor](https://github.com/sepengsu/twinverse-integration-demo/tree/jaewon-integration)가 AWS Kafka로 보낸 요청을 받아 슬롯 G-code 또는 표면 경로를 만듭니다. 슬롯은 Claude Sonnet 5.6이 부탁의 말을 읽고 홈을 어떻게 놓을지 정하면, 프로그램이 좌표를 계산하고 다시 읽어 검사합니다. 실행 모드는 `plan_only`이며 워커가 장비를 구동하지 않습니다.
 
 ## 설치
 
@@ -18,11 +18,14 @@ uv sync --frozen --python 3.12
 test -f site.env || cp site.env.example site.env
 ```
 
-저장소 루트의 `site.env`에 메인 담당자가 공유한 브로커 주소와 포트를 입력합니다. 메인 Supervisor의 API 키나 전체 환경 파일은 복사하지 마세요. 운영체제 환경 변수가 파일보다 우선합니다.
+저장소 루트의 `site.env`에 메인 담당자가 공유한 브로커 주소와 포트, 성균관대 PC에서 쓸 OpenRouter 키를 입력합니다. 메인 PC의 환경 파일을 통째로 복사하지 마세요. 운영체제 환경 변수가 파일보다 우선합니다.
 
 ```dotenv
 KAFKA_BOOTSTRAP_SERVERS=<호스트>:<포트>
+OPENROUTER_API_KEY=<성균관대 PC의 OpenRouter 키>
 ```
+
+키가 없거나 모델이 40초 안에 답하지 않으면 LLM 없이 정해 둔 방식으로 계산해 답합니다. 다른 모델은 `SKKU_LLM_MODEL=제공자:모델명`과 그 제공자의 키로 지정합니다.
 
 ## 실행
 
@@ -41,12 +44,21 @@ KAFKA_BOOTSTRAP_SERVERS=<호스트>:<포트>
 | Agent ID | `skku_robot` |
 | 요청 토픽 | `a2a.skku_path.request` |
 | 공통 응답 토픽 | `a2a.supervisor.reply` |
-| 슬롯 가공 | `slot_milling` → `slot_plan`. `gcode`, `lifted_gcode`, 슬롯 좌표, 측정값을 포함합니다. |
+| 슬롯 가공 | `slot_milling` → `slot_plan`. `message`는 부탁과 답의 말입니다. 결과에는 가공용 `gcode`, 시험용 `lifted_gcode`, 파일 이름, 슬롯 좌표, 측정값이 있습니다. |
 | 표면 가공 | `surface_path_planning` → `surface_path`. 경로점 `targets[]`과 예상 시간을 포함합니다. |
 
 두 기능은 동일한 A2A 처리기를 사용합니다. 이 프로젝트의 Kafka 전송 방식은 요청의 A2A Message와 응답의 A2A Task를 JSON에 담고 `global_task_id`, `request_id`, `correlation_id`로 대응시킵니다. SKKU PC에 HTTP 포트를 열거나 Supervisor, CAU, UNIST를 설치할 필요가 없습니다.
 
 표면 경로 CSV를 사용할 때만 SKKU PC의 `site.env`에 `SKKU_PATH_FILE=path.csv`를 지정합니다. 상대 경로는 설정 파일 기준이고 내용은 작업 원점 기준 x, y, z(mm)입니다. 슬롯 G-code에는 이 파일을 사용하지 않습니다.
+
+## 홈을 놓는 방식
+
+2026-12-29에 UNIST에서 실제로 깎은 G-code(O4001)를 따릅니다. X는 갠트리(M62), Y는 로봇팔(M60), 높이는 갠트리가 움직이고 한 번에 한 축만 갑니다. 길이를 정하지 않으면 판을 좌우로 끝까지 가로지릅니다.
+
+- LLM은 방향, 길이, 간격, 자리만 정합니다. Supervisor가 숫자로 정한 값은 바꾸지 못합니다.
+- 고정용 구멍과 3 mm 넘게 띄우고, 갠트리가 가 본 X 112.5 mm까지만 씁니다. 홈은 모두 같은 간격이고 서로 나란합니다.
+- 만든 G-code를 다시 읽어 개수, 폭, 깊이, 간격이 요청과 다르면 내보내지 않습니다.
+- 바이스와 부딪히는지, 절삭력으로 공구가 휘는지는 계산하지 않습니다. 결과의 `notes`에 사람이 확인할 것을 적습니다.
 
 ## 연동 확인
 

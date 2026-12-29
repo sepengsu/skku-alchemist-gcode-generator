@@ -27,16 +27,18 @@ from skku.backend import (
     SafetyViolationError,
     UnknownRobotObjectError,
 )
+from skku.contracts import SlotPlan, SlotRequest
+from skku.designer import answer
 from skku.models import ErrorArtifact, RobotTaskRequest
-from skku.slots import SlotRequest, plan_slots
+from skku.runtime.llm import Llm
 from skku.surface_path import SurfacePathPlanner, SurfacePathRequest
 
 
 class SkkuA2AExecutor(AgentExecutor):
     """A2A 작업 상태와 SKKU 로봇 백엔드의 결과·오류를 대응시킵니다."""
 
-    def __init__(self, backend: RobotBackend | None, surface: SurfacePathPlanner | None = None) -> None:
-        self.backend = backend
+    def __init__(self, backend: RobotBackend | None, surface: SurfacePathPlanner | None = None, llm: Llm | None = None) -> None:
+        self.backend, self.llm = backend, llm
         self.surface = surface or SurfacePathPlanner()
 
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
@@ -61,7 +63,7 @@ class SkkuA2AExecutor(AgentExecutor):
             if capability == "robot_path_planning":
                 await finish_demo_stage(stage_started)
             await updater.add_artifact(
-                [dict_to_data_part(result.model_dump(mode="json"))],
+                [dict_to_data_part(self._for_requester(payload, result))],
                 artifact_id=self._artifact_id(result),
                 name=result.artifact_type,
                 metadata={
@@ -109,7 +111,7 @@ class SkkuA2AExecutor(AgentExecutor):
 
     async def _dispatch(self, request: RobotTaskRequest | SurfacePathRequest | SlotRequest) -> BaseModel:
         if isinstance(request, SlotRequest):
-            return await asyncio.to_thread(plan_slots, request)
+            return await answer(self.llm, request)
         if isinstance(request, SurfacePathRequest):
             return await self.surface.plan(request)
         if self.backend is None:
@@ -123,6 +125,12 @@ class SkkuA2AExecutor(AgentExecutor):
                 return await self.backend.validate_robot_plan(request)
             case _:
                 raise UnsupportedCapability(f"Unsupported SKKU robot capability: {request.capability}")
+
+    @staticmethod
+    def _for_requester(payload: dict[str, Any], result: BaseModel) -> dict[str, Any]:
+        """0.1.0을 쓰는 Supervisor는 모르는 칸이 하나라도 있으면 답 전체를 거절합니다. message가 없는 요청은 그쪽에서 온 것이라 새 칸을 빼고 보냅니다."""
+        old = isinstance(result, SlotPlan) and "message" not in payload
+        return result.model_dump(mode="json", exclude={"names": True, "by": True, "input": {"specimen": {"holes"}}} if old else None)
 
     def _initial_task(self, context: RequestContext, task_id: str, context_id: str) -> Task:
         history = [context.message] if context.message is not None else []

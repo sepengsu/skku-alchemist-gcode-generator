@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from skku.models import RobotContract
 
@@ -87,12 +87,14 @@ class Specimen(RobotContract):
     length_mm: float = Field(default=150.0, gt=0, le=1000)  # X 방향
     width_mm: float = Field(default=105.0, gt=0, le=1000)   # Y 방향
     thickness_mm: float = Field(default=10.0, gt=0, le=1000)
+    # 고정용 구멍마다 [X, Y, 지름]. UNIST 판재를 찍은 사진에서 쟀습니다.
+    holes: list[list[float]] = [[75.0, 10.0, 11.0], [75.0, 95.0, 11.0]]
 
 
 class SlotInput(RobotContract):
     """슬롯 조건(mm). 비운 칸은 성균관대가 정합니다. 길이는 양 끝의 둥근 부분까지이고, direction은 뻗는 방향으로 x는 앞뒤, y는 좌우입니다.
 
-    center는 슬롯 전체의 가운데를 둘 자리입니다. 비우면 로봇팔이 닿는 곳의 가운데에 둡니다.
+    길이가 판의 폭과 같으면 좌우로 가로지르는 홈입니다. center는 슬롯 전체의 가운데를 둘 자리이고, 비우면 판 가운데에 가장 가까운 곳에 둡니다.
     """
 
     tool_diameter_mm: Annotated[Positive, Field(le=20)]
@@ -115,26 +117,31 @@ class SlotRequest(RobotContract):
     request_id: str = Field(min_length=1)
     global_task_id: str = Field(min_length=1)
     capability: Literal["slot_milling"] = "slot_milling"
+    message: str = ""  # Supervisor가 건넨 말. LLM이 있으면 designer.py가 읽고 배치를 정합니다.
     input: SlotInput
     execution_mode: Literal["plan_only"] = "plan_only"
 
 
 class SlotPlan(RobotContract):
+    model_config = ConfigDict(extra="ignore")  # 두 PC를 따로 업데이트해도 새 칸 때문에 답을 거절하지 않습니다.
+
     schema_version: Literal["1.0"] = "1.0"
     artifact_type: Literal["slot_plan"] = "slot_plan"
     request_id: str
     global_task_id: str
     plan_id: str
     possible: bool
-    message: str
+    message: str                                                      # Supervisor에게 하는 답
+    by: Literal["LLM", "계산"] = "계산"                                # 그 답을 누가 썼는지
     suggestion: dict[str, float | str] = Field(default_factory=dict)  # 이 값으로 바꾸면 만들 수 있습니다
     input: SlotInput                                                  # 빈칸을 채운 조건
     decided: list[str] = Field(default_factory=list)                  # 성균관대가 채운 칸
     notes: list[str] = Field(default_factory=list)                    # 사람이 확인할 것
     measured: dict[str, float] = Field(default_factory=dict)          # 다 만든 G-code를 다시 읽어 잰 값
     slots: list[list[float]] = Field(default_factory=list)            # 슬롯마다 가운데 선 [X0, Y0, X1, Y1]
-    outline: list[list[float]] = Field(default_factory=list)          # 로봇팔이 닿는 곳. reach_outline과 같습니다
+    outline: list[list[float]] = Field(default_factory=list)          # 공구가 갈 수 있는 곳. Y마다 [Y, 시작하는 X, 끝나는 X]
     seconds: float = 0.0
     joint_margin_deg: float | None = None
     gcode: str = ""
-    lifted_gcode: str = ""                                            # 시편 위로 LIFT만큼 띄운 시험용
+    lifted_gcode: str = ""                                            # 같은 경로를 LIFT만큼 올린 시험용
+    names: dict[str, str] = Field(default_factory=dict)               # 파일 이름. lifted는 시험용, real은 가공용
