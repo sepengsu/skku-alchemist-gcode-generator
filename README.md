@@ -7,7 +7,7 @@
 Python 3.12, uv, Git을 준비하고 이 저장소만 내려받습니다.
 
 ```sh
-git clone -b unist-gcode https://github.com/sepengsu/skku-alchemist-gcode-generator.git
+git clone https://github.com/sepengsu/skku-alchemist-gcode-generator.git
 cd skku-alchemist-gcode-generator
 ```
 
