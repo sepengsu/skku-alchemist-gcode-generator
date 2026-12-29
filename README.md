@@ -1,13 +1,13 @@
 # SKKU Alchemist G-code Generator
 
-성균관대 PC에서 실행하는 독립 A2A 워커입니다. [Twinverse Supervisor](https://github.com/sepengsu/twinverse-integration-demo/tree/jaewon-integration)가 AWS Kafka로 보낸 요청을 받아 슬롯 G-code 또는 표면 경로를 만듭니다. 슬롯은 Claude Sonnet 5.6이 부탁의 말을 읽고 홈을 어떻게 놓을지 정하면, 프로그램이 좌표를 계산하고 다시 읽어 검사합니다. 실행 모드는 `plan_only`이며 워커가 장비를 구동하지 않습니다.
+성균관대 PC에서 실행하는 독립 A2A 워커입니다. [Twinverse Supervisor](https://github.com/sepengsu/twinverse-integration-demo/tree/unist-gcode)가 AWS Kafka로 보낸 요청을 받아 슬롯 G-code 또는 표면 경로를 만듭니다. 슬롯은 Claude Sonnet 5.6이 부탁의 말을 읽고 홈을 어떻게 놓을지 정하면, 프로그램이 좌표를 계산하고 다시 읽어 검사합니다. 실행 모드는 `plan_only`이며 워커가 장비를 구동하지 않습니다.
 
 ## 설치
 
 Python 3.12, uv, Git을 준비하고 이 저장소만 내려받습니다.
 
 ```sh
-git clone https://github.com/sepengsu/skku-alchemist-gcode-generator.git
+git clone -b unist-gcode https://github.com/sepengsu/skku-alchemist-gcode-generator.git
 cd skku-alchemist-gcode-generator
 ```
 
